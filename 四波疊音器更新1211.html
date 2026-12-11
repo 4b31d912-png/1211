@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>四波疊音器</title>
+<meta name="claude:search" content="一個在瀏覽器裡發聲的合成器小工具，有四個聲部，每個聲部可自由選正弦波、方波、鋸齒波或三角波，波形可重複，頻率用 20 到 20000 Hz 的橫向滑桿調整，可切換線性或對數刻度。可隨機疊加一到四個音或隨機產生和弦，並有可自訂、可循環重複播放的 ADSR 包絡、撥號音與倒車警示等生活中常見的聲音範例、可彈和弦的螢幕鍵盤、可收藏並獨立重播的聲音清單，以及即時示波器，整體是仿經典黑面板壓縮器的硬體風格：黑色面板、銀色按鍵、螺絲、奶油色示波螢幕與推桿。類似簡易的類比合成器。">
+<style>
+:root{
+  --bg:#DDE3EA;--panel:#F5F7FA;--ink:#1E2A38;--muted:#5D6B7A;--line:#C5CED8;
+  --c0:#1F8A8A;--c1:#A8710C;--c2:#C2456B;--c3:#4C5FD5;
+  color-scheme:light;box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#141A22;--panel:#1C2430;--ink:#E6ECF2;--muted:#93A1B0;--line:#2E3A48;
+  --c0:#3CC2C2;--c1:#E8B24A;--c2:#F07A9C;--c3:#8A9BFF;color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --bg:#141A22;--panel:#1C2430;--ink:#E6ECF2;--muted:#93A1B0;--line:#2E3A48;
+  --c0:#3CC2C2;--c1:#E8B24A;--c2:#F07A9C;--c3:#8A9BFF;color-scheme:dark;
+}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;line-height:1.5}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.wrap{max-width:820px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:clamp(26px,6vw,36px);margin:0 0 4px;letter-spacing:.04em}
+h2{font-size:16px;margin:0 0 10px}
+.sub{color:var(--muted);margin:0 0 20px;font-size:15px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+#scope{display:block;width:100%;height:160px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:14px 0 6px}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:10px 16px;cursor:pointer;font-weight:600}
+.btn.main{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.vol{display:flex;align-items:center;gap:8px;margin-left:auto;font-size:14px;color:var(--muted)}
+#combo{min-height:1.5em;color:var(--muted);font-size:14px;margin:4px 2px 18px}
+.adsr{padding:14px 16px;margin-bottom:18px}
+#env{display:block;width:100%;height:80px;margin-bottom:8px}
+.knobs{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.knobs label{display:flex;flex-direction:column;font-size:13px;color:var(--muted)}
+.knobs b{color:var(--ink);font-variant-numeric:tabular-nums}
+.knobs input{accent-color:var(--ink);width:100%}
+@media (max-width:520px){.knobs{grid-template-columns:repeat(2,1fr)}}
+.voice{background:var(--panel);border:1px solid var(--line);border-left:6px solid var(--c);border-radius:14px;padding:14px 16px;margin-bottom:12px;display:grid;grid-template-columns:auto 1fr auto;gap:8px 14px;align-items:center}
+.voice.on{box-shadow:inset 0 0 0 1px var(--c)}
+.head{display:flex;align-items:center;gap:8px}
+.name{font-weight:700;color:var(--c)}
+select{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:4px 6px}
+.mini{width:100%;height:44px;display:block}
+.toggle{border:1px solid var(--c);color:var(--c);background:none;border-radius:999px;padding:6px 14px;cursor:pointer;font-weight:600;min-width:64px}
+.voice.on .toggle{background:var(--c);color:var(--panel)}
+.slide{grid-column:1/-1;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.slide input[type=range]{flex:1;min-width:160px;accent-color:var(--c);height:28px}
+.num{width:84px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:4px 6px;font-variant-numeric:tabular-nums}
+.note{color:var(--muted);font-size:14px;min-width:40px}
+@media (max-width:520px){.voice{grid-template-columns:1fr auto}.mini{grid-column:1/-1;grid-row:2}}
+</style>
+<style>
+:root{--screen:#13202B;--trace:#8FE3D6;--grid:rgba(143,227,214,.14);--bg:#E6EAF0;--panel:#FBFCFD;--line:#D3DAE2;--shadow:0 1px 2px rgba(24,34,46,.06),0 10px 30px -12px rgba(24,34,46,.2)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--screen:#0B1218;--bg:#10151C;--panel:#18202A;--line:#28323F;--shadow:0 1px 2px rgba(0,0,0,.3),0 10px 30px -12px rgba(0,0,0,.55)}}
+:root[data-theme="dark"]{--screen:#0B1218;--bg:#10151C;--panel:#18202A;--line:#28323F;--shadow:0 1px 2px rgba(0,0,0,.3),0 10px 30px -12px rgba(0,0,0,.55)}
+.wrap{max-width:900px;padding:32px 18px 56px}
+h1{font-size:clamp(30px,7vw,44px);font-weight:800;letter-spacing:.02em}
+.sub{font-size:16px;margin-bottom:24px}
+.card,.voice{box-shadow:var(--shadow);border-color:var(--line)}
+.card{border-radius:20px}
+#scope{height:clamp(160px,28vw,220px);background-color:var(--screen);background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:32px 32px;background-position:center}
+.transport{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:16px 0 8px;padding:12px;background:var(--panel);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow)}
+.group{display:flex;gap:8px;flex-wrap:wrap}
+.sep{width:1px;align-self:stretch;background:var(--line)}
+.btn{transition:background .15s,border-color .15s,color .15s}
+.btn:hover{border-color:var(--muted)}
+.btn.play{background:var(--c0);border-color:var(--c0);color:var(--panel);min-width:132px}
+.btn.play[aria-pressed="true"]{background:none;color:var(--c0)}
+.btn.halt{border-color:var(--c2);color:var(--c2)}
+.btn.halt:hover{background:var(--c2);color:var(--panel)}
+.vol{margin-left:auto}
+#combo{margin:6px 4px 20px}
+.adsr{padding:18px 20px;margin-bottom:20px}
+#env{height:96px;border-radius:12px;background:var(--bg)}
+.knobs label{background:var(--bg);border-radius:12px;padding:10px 12px;gap:2px}
+.loopk{margin-top:12px;grid-template-columns:repeat(2,1fr)}
+#voices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:14px}
+.voice{margin:0;border-radius:18px;padding:16px 18px}
+.voice.on{box-shadow:var(--shadow),inset 0 0 0 1px var(--c)}
+@media (max-width:600px){.vol{margin-left:0;width:100%}.vol input{flex:1}.sep{display:none}}
+.presets{padding:18px 20px;margin-bottom:20px}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+.preset{text-align:left;background:var(--bg);border:1px solid transparent;border-radius:14px;padding:10px 12px;cursor:pointer;display:flex;flex-direction:column;gap:2px}
+.preset b{font-size:15px}
+.preset span{font-size:12.5px;color:var(--muted);line-height:1.4}
+.preset:hover{border-color:var(--line)}
+.preset.active{border-color:var(--c0);box-shadow:inset 0 0 0 1px var(--c0)}
+.vhead{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0 2px 12px}
+.vhead h2{margin:0}
+.snaps{padding:18px 20px;margin-bottom:20px}
+#snaps{display:flex;flex-direction:column;gap:8px;max-height:320px;overflow-y:auto}
+.snap{display:flex;align-items:center;gap:8px;background:var(--bg);border-radius:12px;padding:8px 10px}
+.snap.star{box-shadow:inset 3px 0 0 var(--c1)}
+.si{flex:1;min-width:0;display:flex;flex-direction:column}
+.si b{font-size:15px}
+.si span{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.snap button{background:none;border:1px solid var(--line);border-radius:999px;padding:4px 10px;cursor:pointer;font-size:13px;flex-shrink:0}
+.snap .sp{background:var(--c0);border-color:var(--c0);color:var(--panel);width:36px;height:36px;padding:0}
+.snap [data-a="star"][aria-pressed="true"]{color:var(--c1);border-color:var(--c1)}
+.empty{color:var(--muted);font-size:14px;margin:0}
+.btn[aria-pressed="true"]#scale{border-color:var(--ink)}
+@media (prefers-reduced-motion:reduce){.btn{transition:none}}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
+<style>
+:root,:root[data-theme="dark"],:root:not([data-theme="light"]){--bg:#141311;--panel:#24221E;--ink:#EDE5D3;--muted:#ABA392;--line:#3B3832;--c0:#E3A94B;--c1:#D2CBBB;--c2:#E06A55;--c3:#79AFC4;--screen:#F0E2BC;--trace:#2A1C10;--grid:rgba(110,70,25,.2);color-scheme:dark;
+--screw:radial-gradient(circle,#A39D92 0 2.5px,#4A463F 3px 4px,#0E0D0C 4.5px 5px,transparent 5.5px);
+--brush:repeating-linear-gradient(90deg,rgba(255,255,255,.018) 0 1px,transparent 1px 3px),linear-gradient(#2C2A25,#1F1D1A);
+--shadow:inset 0 1px 0 rgba(255,255,255,.06),0 12px 28px -10px rgba(0,0,0,.8)}
+body{font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;background:linear-gradient(90deg,#2E2B27 0 14px,#0B0A09 14px 16px,transparent 16px calc(100% - 16px),#0B0A09 calc(100% - 16px) calc(100% - 14px),#2E2B27 calc(100% - 14px)),var(--bg)}
+.wrap{padding:36px 30px 56px}
+h1{font-weight:900;letter-spacing:.08em}
+h1::after{content:"FOUR-WAVE LAYERING SYNTH";display:block;margin-top:6px;font:600 14px/1.4 Oswald,sans-serif;letter-spacing:.4em;color:var(--c0)}
+h2{font:600 15px/1.4 Oswald,"Noto Sans TC",sans-serif;letter-spacing:.2em;color:var(--muted)}
+.transport,.snaps,.presets,.adsr,.voice{background:var(--screw) 8px 8px/12px 12px no-repeat,var(--screw) right 8px top 8px/12px 12px no-repeat,var(--screw) left 8px bottom 8px/12px 12px no-repeat,var(--screw) right 8px bottom 8px/12px 12px no-repeat,var(--brush);border:1px solid #0A0908;box-shadow:var(--shadow);padding-left:30px;padding-right:30px}
+.card:has(#scope){border:10px solid #0D0C0B;border-radius:18px;box-shadow:0 0 0 1px #3B3832,var(--shadow)}
+#scope{box-shadow:inset 0 0 50px rgba(140,80,10,.45)}
+.btn{background:linear-gradient(#3C3934,#262420);border:1px solid #0A0908;color:var(--ink);box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 3px 0 #0A0908;border-radius:8px}
+.btn:active{transform:translateY(2px);box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 1px 0 #0A0908}
+.btn.play{background:linear-gradient(#F2C064,#C98E2C);color:#1E1408;border-color:#5A3B0C;box-shadow:0 0 16px rgba(227,169,75,.35),0 3px 0 #0A0908}
+.btn.play[aria-pressed="true"]{background:linear-gradient(#3C3934,#262420);color:var(--c0)}
+.btn.halt{color:var(--c2);border-color:#0A0908}
+.btn.halt:hover{background:linear-gradient(#E87A63,#B84A38);color:#1E0E0A}
+select,.num{background:#0E0D0C;border:1px solid #000;color:var(--ink);box-shadow:inset 0 1px 3px #000}
+.mini,#env{background:#0E0D0C;border-radius:8px;box-shadow:inset 0 1px 4px #000}
+.toggle{border-radius:8px;background:#0E0D0C}
+.voice.on .toggle{background:var(--c);color:#14120F;box-shadow:0 0 14px var(--c)}
+.voice{border-left:1px solid #0A0908}
+.voice.on{box-shadow:var(--shadow),0 0 0 1px var(--c)}
+.name::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--c);box-shadow:0 0 8px var(--c);margin-right:8px;vertical-align:middle}
+.knobs label,.preset,.snap{background:#181714;border:1px solid #0A0908;box-shadow:inset 0 1px 3px rgba(0,0,0,.6)}
+.preset.active{border-color:var(--c0);box-shadow:0 0 12px rgba(227,169,75,.3)}
+input[type=range]{-webkit-appearance:none;appearance:none;background:transparent;height:30px}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:#0A0908;box-shadow:inset 0 1px 2px #000,0 1px 0 rgba(255,255,255,.07)}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:#0A0908}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:28px;margin-top:-11px;border-radius:3px;border:1px solid #000;background:linear-gradient(90deg,transparent 42%,var(--c,#E3A94B) 42% 58%,transparent 58%),linear-gradient(#ECE6DA,#8E887C);box-shadow:0 3px 5px rgba(0,0,0,.6)}
+input[type=range]::-moz-range-thumb{width:14px;height:26px;border-radius:3px;border:1px solid #000;background:linear-gradient(90deg,transparent 42%,var(--c,#E3A94B) 42% 58%,transparent 58%),linear-gradient(#ECE6DA,#8E887C)}
+</style>
+<style>
+:root,:root[data-theme="dark"],:root:not([data-theme="light"]){--panel:#121213;--bg:#09090A;--ink:#F2F1EC;--muted:#ABABA6;--brush:linear-gradient(#19191B,#0F0F10)}
+.btn{background:linear-gradient(#EDEDE8,#A9A9A3);color:#111;border:1px solid #000;box-shadow:inset 0 1px 0 #fff,0 3px 0 #000}
+.btn:active{box-shadow:inset 0 1px 0 #fff,0 1px 0 #000}
+.btn.play[aria-pressed="true"]{background:linear-gradient(#EDEDE8,#A9A9A3);color:#8A5A10}
+.btn.halt{color:#A3271A}
+.btn.halt:hover{color:#1E0E0A}
+.toggle{font-family:Oswald,sans-serif;letter-spacing:.1em}
+.oct{display:flex;align-items:center;gap:8px;font-family:Oswald,sans-serif}
+.oct .btn{padding:4px 14px}
+.chords{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.chordbtn{min-width:56px;padding:8px 10px;border:1px solid #000;border-radius:4px;background:linear-gradient(#EDEDE8,#A9A9A3);color:#111;font-weight:700;cursor:pointer;box-shadow:inset 0 1px 0 #fff,0 3px 0 #000}
+.chordbtn[aria-pressed="true"]{transform:translateY(2px);background:linear-gradient(#FFF3CF,#E3B85A);box-shadow:0 1px 0 #000,0 0 12px rgba(227,169,75,.55)}
+.kb{position:relative;display:flex;height:170px;touch-action:none;user-select:none;-webkit-user-select:none}
+.key{border:1px solid #000;cursor:pointer;display:flex;align-items:flex-end;justify-content:center;padding:0 0 8px;font:600 12px Oswald,sans-serif}
+.white{flex:1;background:linear-gradient(#FFFDF6,#E4DFD2);color:#6B675E;border-radius:0 0 8px 8px}
+.black{position:absolute;top:0;width:9%;height:60%;z-index:1;background:linear-gradient(#3A3A3C,#0B0B0C);color:#9A9A95;border-radius:0 0 6px 6px}
+.white.down{background:linear-gradient(#F3D79A,#E3A94B)}
+.black.down{background:linear-gradient(#7A5A22,#3A2A10)}
+.hint{color:var(--muted);font-size:13px;margin:12px 0 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>四波疊音器</h1>
+  <p class="sub">四個聲部各選一種波形，可以重複，疊出單音、音程或和弦。</p>
+
+  <div class="card"><canvas id="scope" aria-label="混合波形示波器"></canvas></div>
+
+  <div class="transport">
+    <div class="group">
+      <button class="btn play" id="loop" aria-pressed="false">▶ 循環播放</button>
+      <button class="btn halt" id="stop">■ 停止</button>
+    </div>
+    <span class="sep" aria-hidden="true"></span>
+    <div class="group">
+      <button class="btn" id="rand">隨機 1～4 個音</button>
+      <button class="btn" id="chord">隨機和弦</button>
+      <button class="btn" id="again">單次觸發</button>
+    </div>
+    <label class="vol">音量 <input id="vol" type="range" min="0" max="100" value="60"></label>
+  </div>
+  <p id="combo" aria-live="polite">把聲部切到 ON、彈下方鍵盤或按隨機按鈕開始發聲，空白鍵可以開始或停止循環。</p>
+
+  <section class="card presets keys" aria-label="和弦鍵盤">
+    <div class="vhead"><h2>和弦鍵盤</h2><div class="oct"><button class="btn" id="octDown" aria-label="降一個八度">−</button><span id="octLabel">C4</span><button class="btn" id="octUp" aria-label="升一個八度">＋</button></div></div>
+    <div class="chords" id="chords"></div>
+    <div class="kb" id="kb"></div>
+    <p class="hint">按住琴鍵發聲，放開後依 ADSR 釋放。電腦鍵盤 A～K 對應白鍵、W E T Y U 對應黑鍵；每個和弦音都會疊上下方所有 ON 聲部的波形（都沒開時用四個聲部），彈鍵盤時聲部只當音色，不會另外持續發聲。</p>
+  </section>
+
+  <section class="card snaps" aria-label="收藏與重播">
+    <div class="vhead"><h2>收藏與重播</h2><button class="btn" id="save">☆ 收藏目前的聲音</button></div>
+    <div id="snaps"></div>
+  </section>
+
+  <section class="card presets" aria-label="常用音色範例">
+    <h2>生活中的聲音</h2>
+    <div class="pgrid" id="presets"></div>
+  </section>
+
+  <section class="card adsr" aria-label="ADSR 包絡">
+    <h2>ADSR 包絡</h2>
+    <canvas id="env" aria-hidden="true"></canvas>
+    <div class="knobs">
+      <label>起音 Attack <b id="vA"></b><input id="A" type="range" min="0" max="2" step="0.01" value="0.05"></label>
+      <label>衰減 Decay <b id="vD"></b><input id="D" type="range" min="0" max="2" step="0.01" value="0.3"></label>
+      <label>延持 Sustain <b id="vS"></b><input id="S" type="range" min="0" max="100" step="1" value="70"></label>
+      <label>釋放 Release <b id="vR"></b><input id="R" type="range" min="0" max="4" step="0.01" value="0.6"></label>
+    </div>
+    <div class="knobs loopk">
+      <label>延持長度 <b id="vH"></b><input id="H" type="range" min="0.1" max="4" step="0.1" value="0.8"></label>
+      <label>循環間隔 <b id="vG"></b><input id="G" type="range" min="0" max="2" step="0.1" value="0.2"></label>
+    </div>
+  </section>
+
+  <div class="vhead"><h2>聲部</h2><button class="btn" id="scale" aria-pressed="false">頻率刻度：線性</button></div>
+  <div id="voices"></div>
+</div>
+
+<script>
+const TYPES = [
+  {type:'sine', name:'正弦波', level:.5},
+  {type:'square', name:'方波', level:.16},
+  {type:'sawtooth', name:'鋸齒波', level:.2},
+  {type:'triangle', name:'三角波', level:.45}
+];
+const VOICES = [{t:0,f:220},{t:1,f:330},{t:2,f:440},{t:3,f:550}];
+const CHORDS = [
+  ['', [0,4,7,12]], ['m', [0,3,7,12]], ['7', [0,4,7,10]], ['maj7', [0,4,7,11]],
+  ['m7', [0,3,7,10]], ['sus4', [0,5,7,12]], ['dim', [0,3,6,12]], ['aug', [0,4,8,12]]
+];
+const NOTES = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
+const MIN = 20, MAX = 20000;
+const $ = id => document.getElementById(id);
+const rnd = n => Math.floor(Math.random() * n);
+let ctx, master, analyser;
+let logScale = false;
+const LOGR = Math.log(MAX / MIN);
+const toPos = f => logScale ? Math.round(1000 * Math.log(f / MIN) / LOGR) : f;
+const fromPos = p => logScale ? MIN * Math.exp(p / 1000 * LOGR) : p;
+
+const env = () => ({ a:Math.max(.005, +$('A').value), d:+$('D').value, s:$('S').value / 100, r:Math.max(.01, +$('R').value) });
+function noteName(f){
+  const m = Math.round(69 + 12 * Math.log2(f / 440));
+  return NOTES[(m % 12 + 12) % 12] + (Math.floor(m / 12) - 1);
+}
+function shape(type, p){
+  if (type === 'sine') return Math.sin(2 * Math.PI * p);
+  if (type === 'square') return p < .5 ? 1 : -1;
+  if (type === 'sawtooth') return 2 * p - 1;
+  return p < .5 ? 4 * p - 1 : 3 - 4 * p;
+}
+
+function init(){
+  if (ctx) return;
+  ctx = new (window.AudioContext || window.webkitAudioContext)();
+  master = ctx.createGain();
+  master.gain.value = $('vol').value / 100;
+  const comp = ctx.createDynamicsCompressor();
+  analyser = ctx.createAnalyser();
+  analyser.fftSize = 2048;
+  master.connect(comp).connect(analyser).connect(ctx.destination);
+  VOICES.forEach(v => {
+    v.osc = ctx.createOscillator();
+    v.osc.type = TYPES[v.t].type;
+    v.osc.frequency.value = v.f;
+    v.g = ctx.createGain();
+    v.g.gain.value = 0;
+    v.osc.connect(v.g).connect(master);
+    v.osc.start();
+  });
+}
+
+function hold(g, now){
+  if (g.cancelAndHoldAtTime) g.cancelAndHoldAtTime(now);
+  else { const cur = g.value; g.cancelScheduledValues(now); g.setValueAtTime(cur, now); }
+}
+function attack(v){
+  const g = v.g.gain, now = ctx.currentTime, e = env(), peak = TYPES[v.t].level;
+  hold(g, now);
+  g.linearRampToValueAtTime(peak, now + e.a);
+  g.linearRampToValueAtTime(peak * e.s, now + e.a + e.d);
+}
+function release(v){
+  const g = v.g.gain, now = ctx.currentTime;
+  hold(g, now);
+  g.linearRampToValueAtTime(0, now + env().r);
+}
+
+function setOn(i, on){
+  init(); ctx.resume();
+  const v = VOICES[i];
+  if (on) attack(v); else if (v.on) release(v);
+  v.on = on;
+  v.el.classList.toggle('on', on);
+  v.btn.textContent = on ? 'ON' : 'OFF';
+  v.btn.setAttribute('aria-pressed', on);
+}
+function setType(i, t){
+  const v = VOICES[i];
+  v.t = t; v.sel.value = t;
+  v.el.style.setProperty('--c', `var(--c${t})`);
+  if (ctx) v.osc.type = TYPES[t].type;
+  drawMini(i);
+}
+function setFreq(i, f){
+  const v = VOICES[i];
+  f = Math.min(MAX, Math.max(MIN, Math.round(f) || MIN));
+  v.f = f; v.input.value = toPos(f); v.num.value = f;
+  v.note.textContent = noteName(f);
+  if (ctx) v.osc.frequency.setTargetAtTime(f, ctx.currentTime, .01);
+  drawMini(i);
+}
+
+function fit(c){
+  const r = c.getBoundingClientRect(), d = devicePixelRatio || 1;
+  c.width = r.width * d; c.height = r.height * d;
+  const g = c.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0);
+  return [g, r.width, r.height];
+}
+function drawMini(i){
+  const v = VOICES[i];
+  const [g, w, h] = fit(v.mini);
+  const cycles = Math.min(14, Math.max(1, Math.log2(v.f / 20) * 1.4));
+  g.strokeStyle = getComputedStyle(v.el).getPropertyValue('--c');
+  g.lineWidth = 2; g.beginPath();
+  for (let x = 0; x <= w; x++){
+    const y = h / 2 - shape(TYPES[v.t].type, (x / w * cycles) % 1) * (h / 2 - 4);
+    x ? g.lineTo(x, y) : g.moveTo(x, y);
+  }
+  g.stroke();
+}
+function drawEnv(){
+  const e = env();
+  $('vA').textContent = e.a.toFixed(2) + ' 秒';
+  $('vD').textContent = (+$('D').value).toFixed(2) + ' 秒';
+  $('vS').textContent = $('S').value + '%';
+  $('vR').textContent = e.r.toFixed(2) + ' 秒';
+  $('vH').textContent = (+$('H').value).toFixed(1) + ' 秒';
+  $('vG').textContent = (+$('G').value).toFixed(1) + ' 秒';
+  const [g, w, h] = fit($('env'));
+  const sus = +$('H').value, total = e.a + e.d + sus + e.r, X = t => t / total * w, top = 6, bot = h - 4;
+  const sy = bot - (bot - top) * e.s;
+  g.strokeStyle = getComputedStyle(document.body).getPropertyValue('--ink');
+  g.lineWidth = 2; g.beginPath();
+  g.moveTo(0, bot); g.lineTo(X(e.a), top); g.lineTo(X(e.a + e.d), sy); g.lineTo(X(e.a + e.d + sus), sy); g.lineTo(w, bot);
+  g.stroke();
+}
+
+const scope = $('scope');
+let sg, sw, shh, buf;
+function loop(){
+  sg.clearRect(0, 0, sw, shh);
+  const css = getComputedStyle(document.body);
+  sg.strokeStyle = css.getPropertyValue('--grid'); sg.lineWidth = 1;
+  sg.beginPath(); sg.moveTo(0, shh / 2); sg.lineTo(sw, shh / 2); sg.stroke();
+  if (analyser){
+    buf = buf || new Float32Array(analyser.fftSize);
+    analyser.getFloatTimeDomainData(buf);
+    let start = 0;
+    for (let k = 1; k < buf.length / 2; k++) if (buf[k - 1] < 0 && buf[k] >= 0){ start = k; break; }
+    sg.strokeStyle = css.getPropertyValue('--trace'); sg.lineWidth = 2; sg.beginPath();
+    for (let k = 0; k < 1024; k++){
+      const x = k / 1024 * sw, y = shh / 2 - buf[start + k] * (shh / 2 - 6) * 1.4;
+      k ? sg.lineTo(x, y) : sg.moveTo(x, y);
+    }
+    sg.stroke();
+  }
+  requestAnimationFrame(loop);
+}
+
+const box = $('voices');
+VOICES.forEach((v, i) => {
+  const el = document.createElement('section');
+  el.className = 'voice';
+  el.innerHTML = `<div class="head"><span class="name">聲部 ${i + 1}</span>
+      <select aria-label="聲部 ${i + 1} 波形">${TYPES.map((t, k) => `<option value="${k}">${t.name}</option>`).join('')}</select></div>
+    <canvas class="mini" aria-hidden="true"></canvas>
+    <button class="toggle" aria-pressed="false">OFF</button>
+    <div class="slide"><input type="range" min="${MIN}" max="${MAX}" step="1" aria-label="聲部 ${i + 1} 頻率">
+      <input class="num" type="number" min="${MIN}" max="${MAX}" step="1" aria-label="聲部 ${i + 1} 頻率數值"> Hz <span class="note"></span></div>`;
+  box.appendChild(el);
+  Object.assign(v, { el, mini: el.querySelector('canvas'), btn: el.querySelector('.toggle'), sel: el.querySelector('select'),
+    input: el.querySelector('input[type=range]'), num: el.querySelector('.num'), note: el.querySelector('.note') });
+  v.btn.onclick = () => setOn(i, !v.on);
+  v.sel.onchange = () => setType(i, +v.sel.value);
+  v.input.oninput = () => setFreq(i, fromPos(+v.input.value));
+  v.num.onchange = () => setFreq(i, +v.num.value);
+  setType(i, v.t); setFreq(i, v.f);
+});
+
+function randomize(n, asChord){
+  const [suffix, steps] = CHORDS[rnd(CHORDS.length)];
+  const root = 48 + rnd(17);
+  const parts = [];
+  VOICES.forEach((v, i) => {
+    if (i >= n){ setOn(i, false); return; }
+    const f = Math.round(440 * Math.pow(2, (root + steps[i] - 69) / 12));
+    setType(i, rnd(4)); setFreq(i, f); setOn(i, true);
+    parts.push(`${TYPES[v.t].name} ${f} Hz（${noteName(f)}）`);
+  });
+  const label = asChord || n >= 3 ? `${NOTES[root % 12]}${suffix} 和弦` : `${n} 個音`;
+  $('combo').textContent = `${label}：` + parts.join('＋');
+  addSnap(label, false);
+}
+$('rand').onclick = () => randomize(1 + rnd(4), false);
+$('chord').onclick = () => randomize(3 + rnd(2), true);
+$('again').onclick = () => { init(); ctx.resume(); VOICES.forEach(v => { if (v.on) attack(v); }); };
+const PRESETS = [
+  ['管風琴', '正弦泛音層層疊起，按下就是滿音量', [[0,131],[0,262],[0,392],[3,523]], [0.01,0.1,100,0.15,1.2,0.2]],
+  ['柔和音墊', '慢起慢收的 Cmaj7，適合鋪底', [[3,262],[3,330],[0,392],[0,494]], [1.2,0.8,80,2,2,0.3]],
+  ['撥弦', '瞬間起音後快速衰減，像撥一下弦', [[2,262],[3,392],[2,523],null], [0.005,0.35,0,0.2,0.1,0.15]],
+  ['合成貝斯', '方波加鋸齒波的低音，厚實有顆粒', [[1,55],[2,110],null,null], [0.01,0.25,60,0.1,0.3,0.1]],
+  ['超級鋸齒', '三個微微走音的鋸齒波，聲音變寬變亮', [[2,440],[2,443],[2,437],[1,220]], [0.02,0.2,85,0.4,1,0.2]],
+  ['鐘聲', '不成整數倍的泛音，敲擊後慢慢消失', [[0,440],[0,1214],[0,2376],[3,880]], [0.005,1.5,0,1.2,0.1,0.4]],
+  ['晶片音樂', '方波加三角波，經典紅白機味道', [[1,523],[1,659],[1,784],[3,131]], [0.005,0.1,50,0.05,0.15,0.05]],
+  ['銅管', '略慢的起音加鋸齒波，像號角齊奏', [[2,233],[2,294],[2,349],[1,117]], [0.12,0.3,75,0.3,1,0.2]]
+];
+const LIFE = [
+  ['電話撥號音', '350＋440 Hz，北美電話的標準撥號音', [[0,350],[0,440],null,null], [0.01,0.05,100,0.05,3,0]],
+  ['忙線音', '480＋620 Hz，響半秒、停半秒', [[0,480],[0,620],null,null], [0.01,0.05,100,0.02,0.44,0.48]],
+  ['電話回鈴音', '440＋480 Hz，等對方接聽時的鈴聲', [[0,440],[0,480],null,null], [0.01,0.05,100,0.02,1.9,3.9]],
+  ['倒車警示', '方波嗶—嗶—，車輛倒車提醒', [[1,1100],null,null,null], [0.005,0.05,100,0.02,0.45,0.48]],
+  ['微波爐完成', '高音方波短嗶，溫熱好了', [[1,2000],null,null,null], [0.005,0.02,100,0.02,0.25,0.2]],
+  ['心電監視器', '一秒一下的短促嗶聲', [[0,1000],null,null,null], [0.005,0.12,0,0.01,0.1,0.75]],
+  ['汽車喇叭', '兩個鋸齒波疊在一起的叭—', [[2,400],[2,500],null,null], [0.02,0.1,90,0.1,1,0.4]],
+  ['門鈴「叮」', '不成整數倍的泛音，敲下去慢慢消失', [[0,659],[0,1820],[3,1318],null], [0.005,1.6,0,1,0.1,0.8]]
+];
+function applyPreset(p){
+  const [name, desc, vs, adsr] = p;
+  ['A','D','S','R','H','G'].forEach((k, j) => $(k).value = adsr[j]);
+  drawEnv();
+  vs.forEach((x, i) => { if (x){ setType(i, x[0]); setFreq(i, x[1]); setOn(i, true); } else setOn(i, false); });
+  $('combo').textContent = `${name}：${desc}`;
+}
+$('presets').innerHTML = LIFE.map((p, i) => `<button class="preset" data-i="${i}"><b>${p[0]}</b><span>${p[1]}</span></button>`).join('');
+$('presets').onclick = e => {
+  const b = e.target.closest('.preset');
+  if (!b) return;
+  document.querySelectorAll('.preset').forEach(x => x.classList.toggle('active', x === b));
+  applyPreset(LIFE[+b.dataset.i]);
+};
+
+const ENVK = ['A','D','S','R','H','G'];
+let SNAPS = [];
+try { SNAPS = JSON.parse(localStorage.getItem('fw_snaps') || '[]'); } catch(e) {}
+function saveSnaps(){ try { localStorage.setItem('fw_snaps', JSON.stringify(SNAPS)); } catch(e) {} }
+function addSnap(label, star){
+  SNAPS.unshift({ label, star, voices: VOICES.map(v => ({ t:v.t, f:v.f, on:!!v.on })), env: ENVK.map(k => +$(k).value) });
+  let loose = 0;
+  SNAPS = SNAPS.filter(s => s.star || ++loose <= 12);
+  saveSnaps(); renderSnaps();
+}
+function renderSnaps(){
+  const box = $('snaps');
+  if (!SNAPS.length){ box.innerHTML = '<p class="empty">隨機出來的聲音會自動記在這裡，就算循環換了新聲音也找得回來。</p>'; return; }
+  box.innerHTML = SNAPS.map((s, i) => `<div class="snap${s.star ? ' star' : ''}">
+    <button class="sp" data-a="play" data-i="${i}" aria-label="獨立播放 ${s.label}">▶</button>
+    <div class="si"><b>${s.label}</b><span>${s.voices.filter(v => v.on).map(v => `${TYPES[v.t].name} ${v.f}`).join('＋')} Hz</span></div>
+    <button data-a="star" data-i="${i}" aria-pressed="${s.star}" aria-label="收藏">${s.star ? '★' : '☆'}</button>
+    <button data-a="load" data-i="${i}">載入</button>
+    <button data-a="del" data-i="${i}" aria-label="刪除">✕</button></div>`).join('');
+}
+function playSnap(s){
+  init(); ctx.resume();
+  const [a0, d, sus, r0, h] = s.env, a = Math.max(.005, a0), r = Math.max(.01, r0), now = ctx.currentTime;
+  s.voices.forEach(v => {
+    if (!v.on) return;
+    const o = ctx.createOscillator(), g = ctx.createGain(), peak = TYPES[v.t].level, sl = peak * sus / 100;
+    o.type = TYPES[v.t].type; o.frequency.value = v.f;
+    g.gain.setValueAtTime(0, now);
+    g.gain.linearRampToValueAtTime(peak, now + a);
+    g.gain.linearRampToValueAtTime(sl, now + a + d);
+    g.gain.setValueAtTime(sl, now + a + d + h);
+    g.gain.linearRampToValueAtTime(0, now + a + d + h + r);
+    o.connect(g).connect(master);
+    o.start(now); o.stop(now + a + d + h + r + .1);
+  });
+}
+function loadSnap(s){
+  ENVK.forEach((k, j) => $(k).value = s.env[j]);
+  drawEnv();
+  s.voices.forEach((v, i) => { setType(i, v.t); setFreq(i, v.f); setOn(i, v.on); });
+  $('combo').textContent = `已載入：${s.label}`;
+}
+$('snaps').onclick = e => {
+  const b = e.target.closest('button[data-a]');
+  if (!b) return;
+  const i = +b.dataset.i, s = SNAPS[i], act = b.dataset.a;
+  if (act === 'play') playSnap(s);
+  else if (act === 'load') loadSnap(s);
+  else { if (act === 'star') s.star = !s.star; else SNAPS.splice(i, 1); saveSnaps(); renderSnaps(); }
+};
+$('save').onclick = () => {
+  if (!VOICES.some(v => v.on)){ $('combo').textContent = '目前沒有發聲的聲部，先播放再收藏。'; return; }
+  addSnap('我的聲音 ' + (SNAPS.filter(s => s.star).length + 1), true);
+  $('combo').textContent = '已收藏目前的聲音。';
+};
+renderSnaps();
+
+const CH = [['單音',[0]],['大三',[0,4,7]],['小三',[0,3,7]],['屬七',[0,4,7,10]],['大七',[0,4,7,11]],['小七',[0,3,7,10]],['掛四',[0,5,7]],['掛二',[0,2,7]]];
+const KEYMAP = 'awsedftgyhujk';
+let chordIdx = 1, octave = 4;
+const held = new Map(), keyEls = [];
+$('chords').innerHTML = CH.map((c, i) => `<button class="chordbtn" data-i="${i}" aria-pressed="${i === chordIdx}">${c[0]}</button>`).join('');
+$('chords').onclick = e => {
+  const b = e.target.closest('.chordbtn');
+  if (!b) return;
+  chordIdx = +b.dataset.i;
+  $('chords').querySelectorAll('.chordbtn').forEach(x => x.setAttribute('aria-pressed', x === b));
+};
+function noteOn(k){
+  if (held.has(k)) return;
+  init(); ctx.resume();
+  const root = 12 * (octave + 1) + k, e = env(), now = ctx.currentTime, nodes = [];
+  if (loopTimer) stopAll('');
+  else VOICES.forEach(v => { if (v.on) release(v); });
+  const on = VOICES.filter(v => v.on), layers = (on.length ? on : VOICES).map(v => v.t), norm = 1 / Math.sqrt(layers.length);
+  CH[chordIdx][1].forEach(st => layers.forEach(t => {
+    const peak = TYPES[t].level * norm, o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = TYPES[t].type;
+    o.frequency.value = 440 * Math.pow(2, (root + st - 69) / 12);
+    g.gain.setValueAtTime(0, now);
+    g.gain.linearRampToValueAtTime(peak, now + e.a);
+    g.gain.linearRampToValueAtTime(peak * e.s, now + e.a + e.d);
+    o.connect(g).connect(master); o.start(now); nodes.push([o, g]);
+  }));
+  held.set(k, nodes);
+  keyEls[k].classList.add('down');
+  $('combo').textContent = `鍵盤：${NOTES[root % 12]}${Math.floor(root / 12) - 1} ${CH[chordIdx][0]}｜${layers.map(t => TYPES[t].name).join('＋')}`;
+}
+function noteOff(k){
+  const nodes = held.get(k);
+  if (!nodes) return;
+  held.delete(k); keyEls[k].classList.remove('down');
+  const now = ctx.currentTime, r = env().r;
+  nodes.forEach(([o, g]) => { hold(g.gain, now); g.gain.linearRampToValueAtTime(0, now + r); o.stop(now + r + .05); });
+}
+let wi = 0;
+for (let k = 0; k <= 12; k++){
+  const black = [1,3,6,8,10].includes(k % 12), b = document.createElement('button');
+  b.className = 'key ' + (black ? 'black' : 'white');
+  b.textContent = k % 12 ? NOTES[k % 12] : 'C' + (octave + k / 12);
+  b.setAttribute('aria-label', NOTES[k % 12] + (k === 12 ? '（高八度）' : ''));
+  if (black) b.style.left = `calc(${wi / 8 * 100}% - 4.5%)`; else wi++;
+  b.addEventListener('pointerdown', e => { e.preventDefault(); noteOn(k); });
+  ['pointerup','pointerleave','pointercancel'].forEach(t => b.addEventListener(t, () => noteOff(k)));
+  $('kb').appendChild(b); keyEls.push(b);
+}
+function setOct(d){
+  octave = Math.min(7, Math.max(1, octave + d));
+  $('octLabel').textContent = 'C' + octave;
+  keyEls[0].textContent = 'C' + octave;
+  keyEls[12].textContent = 'C' + (octave + 1);
+}
+$('octDown').onclick = () => setOct(-1);
+$('octUp').onclick = () => setOct(1);
+document.addEventListener('keydown', e => {
+  if (typing(e) || e.repeat || e.metaKey || e.ctrlKey) return;
+  const k = KEYMAP.indexOf((e.key || '').toLowerCase());
+  if (k >= 0) noteOn(k);
+});
+document.addEventListener('keyup', e => { const k = KEYMAP.indexOf((e.key || '').toLowerCase()); if (k >= 0) noteOff(k); });
+window.addEventListener('blur', () => [...held.keys()].forEach(noteOff));
+
+let loopTimer = null;
+function cycle(){
+  const e = env();
+  VOICES.forEach(v => { if (v.on) attack(v); });
+  loopTimer = setTimeout(() => {
+    VOICES.forEach(v => { if (v.on) release(v); });
+    loopTimer = setTimeout(cycle, (e.r + +$('G').value) * 1000);
+  }, (e.a + e.d + +$('H').value) * 1000);
+}
+function stopAll(msg){
+  clearTimeout(loopTimer); loopTimer = null;
+  $('loop').textContent = '▶ 循環播放'; $('loop').setAttribute('aria-pressed', false);
+  if (ctx) VOICES.forEach(v => { if (v.on) release(v); });
+  $('combo').textContent = msg;
+}
+$('stop').onclick = () => stopAll('已停止發聲，調好的聲部都保留著。');
+$('scale').onclick = () => {
+  logScale = !logScale;
+  $('scale').textContent = '頻率刻度：' + (logScale ? '對數' : '線性');
+  $('scale').setAttribute('aria-pressed', logScale);
+  VOICES.forEach(v => { v.input.min = logScale ? 0 : MIN; v.input.max = logScale ? 1000 : MAX; v.input.value = toPos(v.f); });
+};
+const typing = e => e.target.closest('input,select,textarea');
+document.addEventListener('keydown', e => {
+  if (e.code !== 'Space' || typing(e)) return;
+  e.preventDefault();
+  if (!e.repeat) $('loop').click();
+});
+document.addEventListener('keyup', e => { if (e.code === 'Space' && !typing(e)) e.preventDefault(); });
+$('loop').onclick = () => {
+  if (loopTimer) return stopAll('循環已停止。');
+  init(); ctx.resume();
+  if (!VOICES.some(v => v.on)){ $('combo').textContent = '先把至少一個聲部切到 ON，再按循環播放。'; return; }
+  $('loop').textContent = '■ 停止循環'; $('loop').setAttribute('aria-pressed', true);
+  cycle();
+};
+$('vol').oninput = () => { if (master) master.gain.setTargetAtTime($('vol').value / 100, ctx.currentTime, .02); };
+['A','D','S','R','H','G'].forEach(k => $(k).oninput = drawEnv);
+
+function redrawAll(){ [sg, sw, shh] = fit(scope); VOICES.forEach((v, i) => drawMini(i)); drawEnv(); }
+window.addEventListener('resize', redrawAll);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redrawAll);
+redrawAll();
+loop();
+</script>
+</body>
+</html>
